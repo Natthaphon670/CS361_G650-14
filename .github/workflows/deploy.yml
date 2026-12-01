@@ -103,6 +103,10 @@ jobs:
             --query "Stacks[0].Outputs[?OutputKey=='ApiGatewayInvokeURL'].OutputValue" --output text)
           echo "api_url=$url" >> "$GITHUB_OUTPUT"
 
+      - name: Wait for API Gateway to propagate
+        # stage ใหม่ใช้เวลาสักครู่กว่าจะมีผลทุก edge ถ้ายิงทันทีอาจได้ผลของ deployment เก่า
+        run: sleep 45
+
       - name: Smoke test
         run: bash scripts/smoke-test.sh
         env:
