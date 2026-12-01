@@ -29,7 +29,6 @@ echo "API:      $API_URL"
 echo "Frontend: ${FRONTEND_URL:-<skip>}"
 echo "--- Public (ไม่ต้อง login)"
 check "GET /profiles"           200 "$API_URL/profiles"
-check "GET /workloads"          200 "$API_URL/workloads?academic_year=2567&semester=1"
 check "GET /settings/deadline"  200 "$API_URL/settings/deadline"
 check "CORS preflight"          200 -X OPTIONS -H "Origin: https://example.com" \
                                     -H "Access-Control-Request-Method: PUT" "$API_URL/workloads/x/y"
@@ -39,6 +38,7 @@ if [[ -n "$FRONTEND_URL" && "$FRONTEND_URL" != "None" ]]; then
 fi
 
 echo "--- Security (ต้องถูกปฏิเสธ)"
+check "GET workloads ไม่มี Token -> 401" 401 "$API_URL/workloads?academic_year=2567&semester=1"
 check "PUT ไม่มี Token -> 401"   401 -X PUT -H 'Content-Type: application/json' -d '{"workloads":{}}' \
                                     "$API_URL/workloads/prof_001/2599%239"
 check "PUT deadline ไม่มี Token -> 401" 401 -X PUT -H 'Content-Type: application/json' \

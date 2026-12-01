@@ -122,7 +122,9 @@ Resources:
           SETTINGS_TABLE_NAME: !Ref SystemSettingsTable
           SUBMISSION_DEADLINE: !Ref SubmissionDeadline
       Events:
-        # GET: เปิดโล่ง (NONE) ให้บุคคลทั่วไปดึงข้อมูลดูได้ (Lambda ฝั่ง Backend จะคอยกรองเฉพาะข้อมูลที่ Approved ให้)
+        # GET: ต้อง login (Cognito) — Lambda ต้องรู้ว่าเป็นใครจึงจะคืนข้อมูลได้ถูกต้อง
+        #      (Staff/Admin เห็นทุกคน, อาจารย์เห็นของตัวเองทุกสถานะ + ของคนอื่นเฉพาะ Approved)
+        #      ถ้าใช้ Authorizer: NONE API Gateway จะไม่ส่ง claims ให้ Lambda ทำให้ทุกคนถูกมองเป็นคนนอก
         GetWorkloads:
           Type: Api
           Properties:
@@ -130,7 +132,7 @@ Resources:
             Path: /workloads
             Method: GET
             Auth:
-              Authorizer: NONE
+              Authorizer: CognitoAuth
         GetWorkloadItem:
           Type: Api
           Properties:
@@ -138,7 +140,7 @@ Resources:
             Path: /workloads/{faculty_id}/{term_id}
             Method: GET
             Auth:
-              Authorizer: NONE
+              Authorizer: CognitoAuth
         # PUT, DELETE, POST: ต้องใช้ Cognito Authorizer (บังคับ Login)
         PutWorkload:
           Type: Api
