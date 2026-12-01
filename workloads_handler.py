@@ -89,8 +89,9 @@ def get_workloads_handler(event, context):
         path_params = event.get('pathParameters') or {}
         query_params = event.get('queryStringParameters') or {}
 
-        target_faculty_id = path_params.get('faculty_id') or query_params.get('faculty_id')
-        target_term_id = path_params.get('term_id') or query_params.get('term_id')
+        # ถอดรหัส URL เหมือน PUT/DELETE (เช่น '2567%231' -> '2567#1') ไม่อย่างนั้นหา item ไม่เจอ
+        target_faculty_id = clean_param(path_params.get('faculty_id') or query_params.get('faculty_id'))
+        target_term_id = clean_param(path_params.get('term_id') or query_params.get('term_id'))
         
         year = query_params.get('academic_year')
         semester = query_params.get('semester')
