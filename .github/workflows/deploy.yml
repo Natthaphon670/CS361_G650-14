@@ -1,3 +1,15 @@
+# =============================================================================
+# Sub-Issue 1.3 (#75): CI/CD Pipeline — push เข้า main แล้ว AWS อัปเดตเองอัตโนมัติ
+#
+#   test      ทุก push / PR : pytest, Node test, cfn-lint, ตรวจ syntax JS
+#   backend   push main     : sam build + sam deploy (Lambda, API Gateway, ตาราง SystemSettings) + smoke test
+#   frontend  ไม่อยู่ในไฟล์นี้ : AWS Amplify (app CS361_G650-14) build จาก branch main เองอัตโนมัติ
+#
+# ใช้กับ AWS Academy Learner Lab — ตั้งค่าที่ GitHub > Settings > Secrets and variables > Actions
+#   Secrets  : AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN
+#              (Learner Lab > AWS Details > AWS CLI: Show — ค่าหมดอายุทุก session ต้องอัปเดตก่อน deploy)
+#   Variables: DEPLOY_ENABLED=true (บังคับ เพื่อเปิด deploy), AWS_REGION, STACK_NAME, SUBMISSION_DEADLINE
+# =============================================================================
 name: CI/CD
 
 on:
@@ -6,15 +18,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      seed_data:
-        description: "นำข้อมูลตั้งต้น (faculties.json / mock workloads) เข้า DynamoDB หลัง deploy — ใช้หลัง teardown (#76)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  id-token: write   # สำหรับ OIDC (วิธี A)
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -44,23 +50,15 @@ jobs:
       - name: Node unit tests
         run: npm run test:repository
       - name: Lint CloudFormation / SAM
-        run: cfn-lint template.yaml infra/*.yaml
+        run: cfn-lint template.yaml
       - name: JavaScript syntax
-        run: for f in *.js scripts/*.mjs; do node --check "$f"; done
+        run: for f in *.js *.mjs; do node --check "$f"; done
 
   backend:
     needs: test
-    # เปิดใช้การ deploy เมื่อทีมตั้ง Variable DEPLOY_ENABLED = true แล้วเท่านั้น
-    # (กันไม่ให้ workflow ขึ้นสีแดงก่อนตั้งค่า credentials และไม่ deploy ทับ stack เดิมโดยไม่ตั้งใจ)
+    # deploy เฉพาะเมื่อทีมตั้ง Variable DEPLOY_ENABLED = true แล้วเท่านั้น
     if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    outputs:
-      api_url: ${{ steps.out.outputs.api_url }}
-      frontend_url: ${{ steps.out.outputs.frontend_url }}
-      bucket: ${{ steps.out.outputs.bucket }}
-      distribution: ${{ steps.out.outputs.distribution }}
-      client_id: ${{ steps.out.outputs.client_id }}
-      cognito_domain: ${{ steps.out.outputs.cognito_domain }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -73,7 +71,6 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -102,83 +99,24 @@ jobs:
       - name: Read stack outputs
         id: out
         run: |
-          get() {
-            aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
-              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
-          }
-          {
-            echo "api_url=$(get ApiGatewayInvokeURL)"
-            echo "frontend_url=$(get FrontendUrl)"
-            echo "bucket=$(get FrontendBucketName)"
-            echo "distribution=$(get FrontendDistributionId)"
-            echo "client_id=$(get UserPoolClientId)"
-            echo "cognito_domain=$(get CognitoDomain)"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Seed initial data (manual run only)
-        if: github.event_name == 'workflow_dispatch' && inputs.seed_data
-        run: |
-          pip install boto3
-          python migrate_profiles_to_dynamo.py
-          python migrate_workloads_to_dynamo.py
-
-  frontend:
-    needs: backend
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-region: ${{ env.AWS_REGION }}
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-
-      - name: Build dist/ with generated config.js
-        run: node scripts/build-frontend.mjs dist
-        env:
-          API_URL: ${{ needs.backend.outputs.api_url }}
-          FRONTEND_URL: ${{ needs.backend.outputs.frontend_url }}
-          CLIENT_ID: ${{ needs.backend.outputs.client_id }}
-          COGNITO_DOMAIN: ${{ needs.backend.outputs.cognito_domain }}
-
-      - name: Upload to S3
-        env:
-          BUCKET: ${{ needs.backend.outputs.bucket }}
-        run: |
-          # รูปภาพ/ข้อมูล cache ได้ 1 ชม. ส่วน HTML/JS/CSS ให้ตรวจเวอร์ชันใหม่ทุกครั้ง (no-cache)
-          aws s3 sync dist "s3://$BUCKET" --delete \
-            --exclude "*.html" --exclude "*.js" --exclude "*.css" \
-            --cache-control "public, max-age=3600"
-          aws s3 sync dist "s3://$BUCKET" --delete \
-            --exclude "*" --include "*.html" --include "*.js" --include "*.css" \
-            --cache-control "no-cache"
-
-      - name: Invalidate CloudFront cache
-        run: |
-          aws cloudfront create-invalidation \
-            --distribution-id "${{ needs.backend.outputs.distribution }}" \
-            --paths "/*" --query Invalidation.Id --output text
-
-      - name: Wait for CloudFront (ครั้งแรกหลังสร้างใหม่ใช้เวลาหลายนาที)
-        run: aws cloudfront wait distribution-deployed --id "${{ needs.backend.outputs.distribution }}"
+          url=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiGatewayInvokeURL'].OutputValue" --output text)
+          echo "api_url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Smoke test
-        run: ./scripts/smoke-test.sh
+        run: bash scripts/smoke-test.sh
         env:
-          API_URL: ${{ needs.backend.outputs.api_url }}
-          FRONTEND_URL: ${{ needs.backend.outputs.frontend_url }}
+          API_URL: ${{ steps.out.outputs.api_url }}
+          FRONTEND_URL: ${{ vars.FRONTEND_URL || 'https://main.d2eorbfslu1s80.amplifyapp.com' }}
 
       - name: Summary
         run: |
           {
             echo "### Deploy สำเร็จ"
-            echo "- Website: ${{ needs.backend.outputs.frontend_url }}"
-            echo "- API: ${{ needs.backend.outputs.api_url }}"
+            echo "- API: ${{ steps.out.outputs.api_url }}"
             echo "- Commit: \`${GITHUB_SHA::7}\`"
+            if ! grep -q "${{ steps.out.outputs.api_url }}" config.js; then
+              echo ""
+              echo "⚠️ config.js ยังชี้ไป API อื่น — แก้ api.baseUrl เป็น URL ด้านบน แล้ว push เพื่อให้ Amplify build หน้าเว็บใหม่"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

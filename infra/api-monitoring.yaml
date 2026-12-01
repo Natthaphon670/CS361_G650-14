@@ -6,11 +6,11 @@ Description: >
 Parameters:
   WorkloadsLogGroupName:
     Type: String
-    Default: /aws/lambda/WorkloadsHandler
+    Default: /aws/lambda/cs361-faculty-workload-workloads
     Description: Log group of the workloads Lambda (CloudWatch > Log groups)
   RestApiName:
     Type: String
-    Default: FacultyWorkloadAPI
+    Default: cs361-faculty-workload-api
     Description: API Gateway REST API name (metric dimension ApiName)
   StageName:
     Type: String

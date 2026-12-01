@@ -71,15 +71,19 @@ fields timestamp, event_type, outcome, actor.username, target.faculty_id, target
 **5.2 Rate Limiting บน API Gateway**
 | ชั้น | ไฟล์ | การตั้งค่า (default) |
 |---|---|---|
-| Main API (REST, สร้างผ่าน Console) | `infra/apply-rate-limiting.sh` | Stage throttling 20 rps / burst 40, `POST .../status` 5 rps / burst 10, Usage Plan 10 rps / burst 20 / 10,000 req ต่อวันต่อ API key |
+| Main API (REST, SAM) — Stage throttling | `template.yaml` (`MethodSettings`) | 20 rps / burst 40, `POST .../status` 5 rps / burst 10 — มีผลอัตโนมัติทุกครั้งที่ CI/CD deploy |
+| Main API — Usage Plan + API key (ทางเลือก) | `infra/apply-rate-limiting.sh` | Usage Plan 10 rps / burst 20 / 10,000 req ต่อวันต่อ API key (อ่าน API ID จาก stack ให้เอง) |
 | Evidence API (HTTP API, SAM) | `infra/evidence-api.yaml` | Default route 20 rps / burst 40, `POST /evidence/upload-url` 5 rps / burst 10 |
 | Per-IP (ทางเลือก, มีค่าใช้จ่าย) | `infra/api-waf.yaml` | AWS WAF rate-based rule บล็อก IP ที่เกิน 500 req / 5 นาที |
 | Monitoring | `infra/api-monitoring.yaml` | Metric filter จาก Audit Log + Alarm เมื่อ DENIED ≥ 10 หรือ 4XX (รวม 429) ≥ 200 ใน 5 นาที |
 
 ```bash
-./infra/apply-rate-limiting.sh                 # ใช้ throttling + สร้าง usage plan
+# API ID / URL อ่านจาก stack ที่ CI/CD deploy (cs361-faculty-workload) — ไม่ต้องแก้ไฟล์เมื่อ API ถูกสร้างใหม่
+API_URL=$(aws cloudformation describe-stacks --stack-name cs361-faculty-workload \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiGatewayInvokeURL'].OutputValue" --output text)
+./infra/apply-rate-limiting.sh                 # สร้าง usage plan (stage throttling อยู่ใน template แล้ว)
 REQUIRE_API_KEY=true ./infra/apply-rate-limiting.sh   # บังคับ x-api-key แล้วใส่ค่าใน config.js
-node infra/load-test.mjs                       # ทดสอบว่าได้ HTTP 429 เมื่อเกิน limit
+API_URL=$API_URL node infra/load-test.mjs      # ทดสอบว่าได้ HTTP 429 เมื่อเกิน limit
 python -m pytest tests/ -q                     # unit test ของ Audit Logging
 ```
 

@@ -1,4 +1,4 @@
-
+#!/usr/bin/env bash
 set -uo pipefail
 
 STACK_NAME="${STACK_NAME:-cs361-faculty-workload}"
