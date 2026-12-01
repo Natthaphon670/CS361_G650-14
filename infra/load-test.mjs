@@ -2,7 +2,14 @@
 // ใช้: node infra/load-test.mjs [url] [total] [concurrency]
 //   ค่า default ยิง GET /profiles (public endpoint) 200 ครั้ง พร้อมกัน 50
 //   ถ้าต้องการทดสอบ endpoint ที่ต้อง login ให้ตั้ง TOKEN=<id_token> และ API_KEY=<key> (ถ้าบังคับ)
-const url = process.argv[2] || 'https://qzleoa96f4.execute-api.us-east-1.amazonaws.com/prod/profiles';
+//   URL: ส่งเป็น argument หรือตั้ง API_URL (ค่า ApiGatewayInvokeURL จาก stack / Summary ของ GitHub Actions)
+//   เช่น API_URL=https://xxxx.execute-api.us-east-1.amazonaws.com/prod node infra/load-test.mjs
+const apiBase = (process.env.API_URL || '').replace(/\/$/, '');
+const url = process.argv[2] || (apiBase && `${apiBase}/profiles`);
+if (!url) {
+  console.error('ระบุ URL: node infra/load-test.mjs <url> หรือ API_URL=<invoke url> node infra/load-test.mjs');
+  process.exit(1);
+}
 const total = Number(process.argv[3] || 200);
 const concurrency = Number(process.argv[4] || 50);
 

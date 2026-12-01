@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Issue 5.2: Rate Limiting สำหรับ Main API (/workloads, /profiles) ที่สร้างผ่าน Console
+# Issue 5.2: Rate Limiting สำหรับ Main API (/workloads, /profiles)
+#
+# Stage throttling ถูกตั้งไว้ใน template.yaml แล้ว (MethodSettings) — มีผลอัตโนมัติทุกครั้งที่ CI deploy
+# สคริปต์นี้ใช้เมื่อต้องการ Usage Plan + API key (quota รายวันต่อ client) หรือใช้กับ API ที่สร้างผ่าน Console
+# API_ID ไม่ต้องใส่: อ่านจาก Output "ApiId" ของ stack ที่ CI/CD deploy ให้อัตโนมัติ
 #
 # สิ่งที่สคริปต์ทำ (รันซ้ำได้ — idempotent):
 #   REST API  : 1) Stage throttling (ทุก method)  2) Throttling เข้มขึ้นที่ POST .../status
@@ -9,17 +13,27 @@
 #   HTTP API  : Default route throttling + route throttling (HTTP API ไม่มี Usage Plans)
 #
 # ใช้งาน:
-#   ./infra/apply-rate-limiting.sh                      # ค่า default ของโปรเจกต์
-#   API_ID=xxxx STAGE=prod RATE=20 BURST=40 ./infra/apply-rate-limiting.sh
+#   ./infra/apply-rate-limiting.sh                      # API จาก stack cs361-faculty-workload
+#   STACK_NAME=xxx ./infra/apply-rate-limiting.sh       # stack อื่น
+#   API_ID=xxxx STAGE=prod RATE=20 BURST=40 ./infra/apply-rate-limiting.sh   # ระบุ API เอง
 #   DRY_RUN=true ./infra/apply-rate-limiting.sh         # แสดงคำสั่งโดยไม่เปลี่ยนอะไร
 #
 # ต้องมี: aws cli v2 + สิทธิ์ apigateway:* บน API นี้
 # =============================================================================
 set -euo pipefail
 
-API_ID="${API_ID:-qzleoa96f4}"
 STAGE="${STAGE:-prod}"
 REGION="${AWS_REGION:-${REGION:-us-east-1}}"
+STACK_NAME="${STACK_NAME:-cs361-faculty-workload}"
+if [[ -z "${API_ID:-}" ]]; then
+  API_ID=$(aws --region "$REGION" cloudformation describe-stacks --stack-name "$STACK_NAME" \
+    --query "Stacks[0].Outputs[?OutputKey=='ApiId'].OutputValue" --output text 2>/dev/null || true)
+  if [[ -z "$API_ID" || "$API_ID" == "None" ]]; then
+    echo "หา API_ID จาก stack ${STACK_NAME} ไม่ได้ — deploy ผ่าน CI/CD ก่อน หรือระบุเอง: API_ID=xxxx $0" >&2
+    exit 1
+  fi
+fi
+echo "==> API_ID=${API_ID} (stage ${STAGE}, region ${REGION})" >&2
 
 RATE="${RATE:-20}"                   # req/s ต่อ method (ทุก client รวมกัน)
 BURST="${BURST:-40}"

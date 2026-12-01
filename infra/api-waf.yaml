@@ -4,11 +4,19 @@ Description: >
   API Gateway throttling is a shared bucket for ALL clients, so a single attacker can
   exhaust it for everyone. A WAF rate-based rule blocks only the offending IP.
   Works with REST API stages only (not HTTP API). Cost: ~USD 5/month per Web ACL + USD 1/rule + requests.
+  Deploy:
+    API_ID=$(aws cloudformation describe-stacks --stack-name cs361-faculty-workload \
+      --query "Stacks[0].Outputs[?OutputKey=='ApiId'].OutputValue" --output text)
+    aws cloudformation deploy --template-file infra/api-waf.yaml --stack-name cs361-api-waf \
+      --parameter-overrides RestApiId=$API_ID
 
 Parameters:
   RestApiId:
     Type: String
-    Default: qzleoa96f4
+    Description: >-
+      REST API ID — ดูจาก Output "ApiId" ของ stack cs361-faculty-workload เช่น
+      aws cloudformation describe-stacks --stack-name cs361-faculty-workload --query "Stacks[0].Outputs[?OutputKey=='ApiId'].OutputValue" --output text
+    AllowedPattern: '[a-z0-9]{10}'
   StageName:
     Type: String
     Default: prod

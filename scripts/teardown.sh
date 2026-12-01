@@ -1,4 +1,14 @@
-
+#!/usr/bin/env bash
+# =============================================================================
+# #76 Teardown — ลบ stack ที่ CI/CD สร้าง (Lambda, API Gateway, ตาราง SystemSettings)
+# เพื่อพิสูจน์ว่า push เข้า main / Run workflow แล้วสร้างระบบกลับมาได้เองทั้งหมด
+#
+#   ./scripts/teardown.sh             # สำรองค่า deadline + ลบ stack (ต้องพิมพ์ชื่อ stack ยืนยัน)
+#   DRY_RUN=true ./scripts/teardown.sh
+#
+# ไม่แตะตาราง FacultyWorkloads / FacultyProfiles, bucket หลักฐาน และ Cognito ของทีม
+# เพราะไม่ได้อยู่ใน stack (template.yaml อ้างถึงด้วยชื่อเท่านั้น) ข้อมูลอาจารย์จึงไม่หาย
+# =============================================================================
 set -euo pipefail
 
 STACK_NAME="${STACK_NAME:-cs361-faculty-workload}"
@@ -22,27 +32,16 @@ if [[ "$DRY_RUN" != "true" ]]; then
   [[ "$answer" == "$STACK_NAME" ]] || { echo "ยกเลิก"; exit 1; }
 fi
 
-mkdir -p "$BACKUP_DIR"
-echo "==> สำรองข้อมูลไปที่ $BACKUP_DIR"
-for logical in FacultyWorkloadsTable FacultyProfilesTable SystemSettingsTable; do
-  table="$(resource "$logical")"
-  [[ -z "$table" || "$table" == "None" ]] && continue
-  echo "    DynamoDB $table"
-  # scan แบบ paginate อัตโนมัติ เก็บเป็น DynamoDB JSON (นำกลับด้วย restore.sh)
-  run sh -c "aws dynamodb scan --region '$REGION' --table-name '$table' --output json > '$BACKUP_DIR/$logical.json'"
-done
-
-for logical in EvidenceBucket FrontendBucket; do
-  bucket="$(resource "$logical")"
-  [[ -z "$bucket" || "$bucket" == "None" ]] && continue
-  if [[ "$logical" == "EvidenceBucket" ]]; then
-    echo "    S3 $bucket -> $BACKUP_DIR/evidence/"
-    run aws s3 sync "s3://$bucket" "$BACKUP_DIR/evidence" --region "$REGION" --only-show-errors
-  fi
-  echo "==> ล้าง bucket $bucket (CloudFormation ลบ bucket ที่ยังมีไฟล์ไม่ได้)"
-  run aws s3 rm "s3://$bucket" --recursive --region "$REGION" --only-show-errors
-done
+table="$(resource SystemSettingsTable)"
+if [[ -n "$table" && "$table" != "None" ]]; then
+  mkdir -p "$BACKUP_DIR"
+  echo "==> สำรองตาราง $table -> $BACKUP_DIR/SystemSettingsTable.json"
+  run sh -c "aws dynamodb scan --region '$REGION' --table-name '$table' --output json > '$BACKUP_DIR/SystemSettingsTable.json'"
+fi
 
 echo "==> ลบ stack $STACK_NAME"
-run sam delete --stack-name "$STACK_NAME" --region "$REGION" --no-prompts
-echo "เสร็จสิ้น — ข้อมูลสำรองอยู่ที่ $BACKUP_DIR (อย่า commit โฟลเดอร์ backup/ ขึ้น Git)"
+run aws cloudformation delete-stack --region "$REGION" --stack-name "$STACK_NAME"
+run aws cloudformation wait stack-delete-complete --region "$REGION" --stack-name "$STACK_NAME"
+echo "เสร็จสิ้น — สร้างกลับได้ที่ GitHub > Actions > CI/CD > Run workflow"
+[[ -d "$BACKUP_DIR" ]] && echo "ค่า deadline เดิมอยู่ที่ $BACKUP_DIR (นำกลับด้วย ./scripts/restore.sh $BACKUP_DIR)"
+exit 0
