@@ -162,3 +162,17 @@ def update_profile_handler(event, context):
         return create_response(500, {
             'message': 'เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง'
         })
+
+# =============================================================================
+# Entry point ของ Lambda (template.yaml: Handler = profiles_handler.lambda_handler)
+# ส่งต่อไปยัง handler ตาม HTTP method
+# =============================================================================
+def lambda_handler(event, context):
+    method = event.get('httpMethod')
+    if method == 'OPTIONS':
+        return create_response(200, 'CORS preflight successful')
+    if method == 'GET':
+        return get_profiles_handler(event, context)
+    if method == 'PUT':
+        return update_profile_handler(event, context)
+    return create_response(405, {'message': f'ไม่รองรับ HTTP Method: {method}'})
