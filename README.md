@@ -241,3 +241,46 @@ API_URL=$API_URL node infra/load-test.mjs             # ทดสอบว่า
 ## Web Application
 
 - **Live Site:** [เปิดหน้าเว็บระบบบน AWS Amplify](https://main.d2eorbfslu1s80.amplifyapp.com/)
+
+
+---
+
+## Infrastructure & Deployment Automation
+
+### 1. ลิงก์ไฟล์ Configuration, Scripts และ CI/CD Workflow
+
+| หมวดหมู่ | ไฟล์ใน Repository | หน้าที่และการทำงาน |
+|---|---|---|
+| **Core IaC Template** | [`template.yaml`](template.yaml) | เทมเพลต AWS SAM สร้าง REST API Gateway (`FacultyApi`), Cognito Authorizer, CORS, Stage Throttling, Lambda 4 ฟังก์ชัน (`Workloads`, `Profiles`, `Settings`, `Evidence`) และตาราง `SystemSettings` |
+| **CI/CD Workflow** | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | GitHub Actions Pipeline รัน Unit Tests (`pytest`, Node test), `cfn-lint`, ตรวจ JS Syntax, `sam build`, `sam deploy` และ `smoke-test.sh` อัตโนมัติ |
+| **Operations Scripts** | [`scripts/smoke-test.sh`](scripts/smoke-test.sh) | ทดสอบ API สาธารณะ, CORS Preflight (`OPTIONS`), การปฏิเสธคำขอไม่มี Token (`401`) และการโหลดหน้าเว็บหลัง Deploy |
+| | [`scripts/teardown.sh`](scripts/teardown.sh) | สำรองค่า `SubmissionDeadline` ลงโฟลเดอร์ `backup/` แล้วลบ CloudFormation Stack (ไม่กระทบตารางหลัก, S3 และ Cognito) |
+| | [`scripts/restore.sh`](scripts/restore.sh) | นำค่า `SubmissionDeadline` ที่สำรองไว้กลับเข้าตาราง `SystemSettings` ของ Stack ที่สร้างใหม่ |
+| **Security & Monitoring IaC** | [`infra/evidence-bucket.yaml`](infra/evidence-bucket.yaml) | สร้าง Private S3 Bucket สำหรับเก็บไฟล์หลักฐาน (ปิด Public Access, เข้ารหัส SSE-AES256, Versioning และ CORS) |
+| | [`infra/api-monitoring.yaml`](infra/api-monitoring.yaml) | สร้าง CloudWatch Logs Metric Filters, Alarms แจ้งเตือนเมื่อเกิด `DENIED` (403) / `4XX` / `500` ผิดปกติผ่าน SNS และ Saved Queries |
+| | [`infra/api-waf.yaml`](infra/api-waf.yaml) | (ทางเลือก) สร้าง AWS WAFv2 WebACL จำกัดอัตราการเรียกใช้ราย IP (500 requests / 5 นาที) |
+| **Rate Limiting & Load Test** | [`infra/apply-rate-limiting.sh`](infra/apply-rate-limiting.sh) | ตั้งค่า API Gateway Stage Throttling, Usage Plan โควตารายวัน และ API Key (`x-api-key`) |
+| | [`infra/load-test.mjs`](infra/load-test.mjs) | ยิงจำลองโหลดพร้อมกันเพื่อทดสอบการตอบกลับ `HTTP 429 Too Many Requests` |
+| **Data Seed & Frontend Config** | [`migrate_profiles_to_dynamo.py`](migrate_profiles_to_dynamo.py) / [`migrate_workloads_to_dynamo.py`](migrate_workloads_to_dynamo.py) | สคริปต์นำข้อมูลโปรไฟล์และภาระงานตั้งต้นเข้าตาราง DynamoDB |
+| | [`config.js`](config.js) | ไฟล์กำหนดค่า `api.baseUrl`, `auth.cognitoDomain` และ `auth.clientId` สำหรับฝั่ง Frontend |
+
+---
+
+### 2.ขั้นตอนการสร้างและ Deploy ระบบซ้ำ (Reproducible Deployment Steps)
+
+#### ขั้นตอนที่ 1: เตรียมทรัพยากรตั้งต้นและตั้งค่า GitHub Repository
+1. **ทรัพยากรตั้งต้นบน AWS (`us-east-1`):** ตรวจสอบว่ามี IAM Role (`LabRole`), Cognito User Pool (`us-east-1_07XfU83b2`), ตาราง DynamoDB (`FacultyWorkloads` พร้อม GSI `TermStatusIndex` และ `FacultyProfiles`), S3 Bucket (`cstu-workload-evidence-25820166`) และแอป AWS Amplify ที่ผูกกับสาขา `main` เรียบร้อยแล้ว
+2. **ตั้งค่า GitHub Secrets (`Settings > Secrets and variables > Actions > Secrets`):**
+   - `AWS_ACCESS_KEY_ID`
+   - `AWS_SECRET_ACCESS_KEY`
+   - `AWS_SESSION_TOKEN` *(ค่าจาก AWS Academy Learner Lab มีอายุประมาณ 4 ชั่วโมง ต้องอัปเดตใหม่ทุกครั้งก่อน Deploy)*
+3. **ตั้งค่า GitHub Variables (`Settings > Secrets and variables > Actions > Variables`):**
+   - `DEPLOY_ENABLED` = `true` *(จำเป็นสำหรับการเปิด Job `backend`)*
+   - `AWS_REGION` = `us-east-1`
+   - `STACK_NAME` = `cs361-faculty-workload`
+   - `SUBMISSION_DEADLINE` = *(ไม่บังคับ เช่น `2026-11-13T23:59:59+07:00`)*
+
+#### ขั้นตอนที่ 2: ลบ Stack เดิมและสร้าง Infrastructure ใหม่ผ่าน CI/CD
+1. **(กรณีทดสอบสร้างซ้ำตั้งแต่ต้น) ลบ Stack เดิมพร้อมสำรองค่าตั้งระบบ:**
+   ```bash
+   bash scripts/teardown.sh
