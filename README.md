@@ -1,65 +1,103 @@
 # CS361_G650-14
 ระบบผลงานและภาระงานอาจารย์ (Faculty Output & Workload Management System)
 
+> **เวอร์ชันปัจจุบัน: V7**
+
 ## Project Overview
 
-โครงการ **CS361_G650-14** เป็นระบบสารสนเทศสำหรับรวบรวม นำเสนอ และบริหารจัดการข้อมูลประวัติ ผลงานวิชาการ และภาระงานของอาจารย์ โดยพัฒนาต่อยอดจาก **V1 Faculty Profile & Public Output** และ **V2 Faculty Workload Repository** มาสู่ **V3 Secure Faculty Workspace** เพื่อยกระดับจากระบบสารสนเทศแบบเปิดอ่านอย่างเดียว (Read-only) ไปสู่ระบบบริหารจัดการข้อมูลแบบยืดหยุ่น ปลอดภัย รองรับการเข้าถึงตามบทบาท (Role-Based Access Control) พร้อมระบบอนุมัติภาระงานและจัดเก็บหลักฐานประกอบการประเมิน
+โครงการ **CS361_G650-14** เป็นระบบสารสนเทศสำหรับรวบรวม นำเสนอ และบริหารจัดการข้อมูลประวัติ ผลงานวิชาการ และภาระงานของอาจารย์ พัฒนาต่อยอดมาจาก **V1 Faculty Profile & Public Output**, **V2 Faculty Workload Repository** และ **V3 Secure Faculty Workspace** จนถึง **V7** ซึ่งเป็นระบบ Serverless บน AWS ที่รองรับการเข้าถึงตามบทบาท (RBAC) ระบบอนุมัติภาระงาน การจัดเก็บหลักฐานแบบ private การกำหนดส่งงาน (Deadline) การบันทึก Audit Log การจำกัดอัตราการเรียกใช้ API (Rate Limiting) การเฝ้าระวังด้วย CloudWatch และ CI/CD อัตโนมัติ
 
-### Project Evolution (V1 ➔ V2 ➔ V3)
+### Project Evolution
 
-- **V1 (Faculty Profile & Public Output):** ระบบแสดงผลข้อมูลประวัติ ผลงานวิชาการ และงานตีพิมพ์ของอาจารย์แบบ Static Web บน Amazon S3 สำหรับผู้ใช้ทั่วไป (Public Users)
-- **V2 (Faculty Workload Repository):** เพิ่มคลังข้อมูลภาระงาน 4 หมวดหมู่ แยกตามรหัสอาจารย์ ปีการศึกษา และภาคการศึกษา พร้อมระบบ Real-time Directory Search
-- **V3 (Secure Faculty Workspace):** ยกระดับความปลอดภัยด้วย Amazon Cognito, เปลี่ยนผ่านสู่ Serverless Dynamic Backend (DynamoDB + API Gateway + Lambda), ระบบจัดเก็บหลักฐานบน Private S3 ผ่าน Pre-signed URLs และ Workflow อนุมัติภาระงาน
+- **V1 (Faculty Profile & Public Output):** แสดงประวัติ ผลงานวิชาการ และงานตีพิมพ์ของอาจารย์แบบ Static Web บน Amazon S3 สำหรับผู้ใช้ทั่วไป
+- **V2 (Faculty Workload Repository):** เพิ่มคลังข้อมูลภาระงานแยกตามรหัสอาจารย์ ปีการศึกษา และภาคการศึกษา พร้อม Real-time Directory Search
+- **V3 (Secure Faculty Workspace):** เพิ่ม Amazon Cognito, Serverless Backend (DynamoDB + API Gateway + Lambda), Private S3 + Pre-signed URLs และ Workflow อนุมัติภาระงาน
+- **V4 – V7:** เพิ่มความสามารถด้านความปลอดภัยและการดูแลระบบต่อจาก V3 ได้แก่ Audit Logging, Rate Limiting, การกำหนดส่งงาน (Deadline), Executive Dashboard ที่ Approve/Reject และ Export CSV ได้, การแก้ไขโปรไฟล์ผ่านระบบ, CI/CD ด้วย GitHub Actions + AWS SAM, Monitoring/Alarm และสคริปต์ Teardown/Restore (รายละเอียดในหัวข้อ [Features](#features))
 
 ---
 
 ## Primary Users & Roles
 
-- **Public Users (ผู้ใช้ทั่วไป / นักศึกษา):** เข้าถึงข้อมูลประวัติ ความเชี่ยวชาญ และผลงานวิชาการสาธารณะของอาจารย์
-- **Faculty (อาจารย์):** เข้าสู่ระบบเพื่อจัดการภาระงานของตนเองทั้ง 4 หมวดหมู่ อัปโหลดเอกสารหลักฐาน และส่งขออนุมัติ (`Submit`)
-- **Staff (เจ้าหน้าที่สาขาวิชา):** ตรวจสอบภาระงานของอาจารย์ในสาขา อนุมัติหรือส่งกลับแก้ไข (`Approve`/`Reject`) และดูภาพรวมระดับสาขา
-- **Admin (ผู้บริหาร):** ตรวจสอบ สรุป และอนุมัติภาพรวมภาระงานระดับสาขาวิชาผ่าน Executive Dashboard
+| บทบาท | สิทธิ์การใช้งาน |
+|---|---|
+| **Public Users** (ผู้ใช้ทั่วไป / นักศึกษา) | ดูรายชื่อ ประวัติ ความเชี่ยวชาญ และผลงานวิชาการสาธารณะของอาจารย์ ไม่ต้องล็อกอิน |
+| **Faculty** (อาจารย์) | ล็อกอินเพื่อจัดการภาระงานของตนเอง แนบหลักฐาน ส่งตรวจสอบ (`Submit`) และแก้ไขโปรไฟล์ตนเอง ทำได้ก่อนกำหนดส่งเท่านั้น |
+| **Staff** (เจ้าหน้าที่สาขาวิชา) | ดูภาระงานของทุกคนและทุกสถานะ Approve/Reject ตั้งหรือขยายกำหนดส่ง และ Export CSV |
+| **Admin** (ผู้บริหาร) | สิทธิ์เหมือน Staff ในฝั่ง Backend (Lambda ตรวจกลุ่ม `Staff` หรือ `Admin` เท่ากัน) ใช้ดู Executive Dashboard |
 
 ---
 
-## V3 Key Architecture & Features
+## Features
 
-### 1. Authentication & Authorization (Issue #1)
-- **Amazon Cognito User Pool:** ระบบพิสูจน์ตัวตนมาตรฐาน OAuth 2.0 / OpenID Connect รองรับ Authorization Code Grant ร่วมกับ PKCE
-- **User Groups (RBAC):** กำหนดกลุ่มผู้ใช้งาน 3 ระดับ ได้แก่ `Faculty`, `Staff`, และ `Admin`
-- **JWT Claims:** แนบข้อมูล `cognito:groups` และ `faculty_id` ลงใน JWT Token เพื่อส่งให้ Backend ใช้ตรวจสอบสิทธิ์
+### 1. Authentication & Authorization
+- **Amazon Cognito User Pool:** OAuth 2.0 / OpenID Connect แบบ Authorization Code Grant + **PKCE (S256)** ผ่าน Hosted UI
+- **User Groups (RBAC):** `Faculty`, `Staff`, `Admin`
+- **JWT Claims:** ใช้ `cognito:groups` และ `custom:faculty_id` (ถ้าไม่มีจะ fallback เป็น username) ในการตรวจสิทธิ์ที่ Lambda
+- **Token ฝั่ง Client:** เก็บ Token และ Auth State ใน `sessionStorage` (`auth.js`) และ `Auth.guard([...])` ป้องกันหน้าที่จำกัดบทบาท
 
-### 2. Database Migration to DynamoDB (Issue #2)
-- **Amazon DynamoDB:** ย้ายข้อมูลจาก Static JSON มายัง NoSQL Database รองรับข้อมูลหลายปีการศึกษา
-- **Keys Design:** กำหนด Partition Key เป็น `faculty_id` และ Sort Key เป็น `academic_year#semester`
-- **Global Secondary Index (GSI):** สร้าง GSI สำหรับให้ Staff และ Admin ค้นหาและกรองข้อมูลภาพรวมได้รวดเร็ว
-- **Workflow Status Tracking:** รองรับการบันทึกสถานะ `Draft`, `Pending_Review`, `Approved`, และ `Rejected`
+### 2. Database (Amazon DynamoDB)
+- **`FacultyWorkloads`:** Partition Key `faculty_id`, Sort Key `term_id` (รูปแบบ `ปีการศึกษา#ภาคเรียน` เช่น `2567#1`) และ GSI `TermStatusIndex` (ค้นตาม `term_id`)
+- **`FacultyProfiles`:** ข้อมูลโปรไฟล์อาจารย์ (ย้ายมาจาก `faculties.json` ด้วย `migrate_profiles_to_dynamo.py`)
+- **`SystemSettings`:** ค่าตั้งระบบ เช่น กำหนดส่งภาระงาน สร้างโดย SAM stack
+- **Workflow Status:** `Draft`, `Pending_Review`, `Approved`, `Rejected`
 
-### 3. Secure Serverless Backend APIs (Issue #3)
-- **REST API via API Gateway:** เชื่อมต่อกับ AWS Lambda สำหรับประมวลผล CRUD Operations
-- **Cognito Authorizer:** ตรวจสอบความถูกต้องของ JWT Token ที่ชั้น API Gateway ก่อนเข้าถึง Lambda
-- **BFLA (Broken Function Level Authorization) Protection:** ตรวจสอบ `cognito:groups` ใน Lambda ป้องกันการเรียกใช้ API ผิดสิทธิ์ (เช่น อาจารย์เรียกใช้ Endpoint สำหรับ Approve)
-- **BOLA (Broken Object Level Authorization) Protection:** ตรวจสอบ Ownership เพื่อให้มั่นใจว่าอาจารย์สามารถแก้ไขได้เฉพาะข้อมูลภาระงานของตนเองเท่านั้น
+### 3. Workload Workflow
 
-### 4. Private Evidence Storage (Issue #4)
-- **Private S3 Bucket:** จัดเก็บไฟล์เอกสารหลักฐานประกอบภาระงานโดยบล็อกการเข้าถึงจากสาธารณะ 100%
-- **Pre-signed URLs:** สร้าง temporary PUT/GET URLs ผ่าน AWS Lambda ชั่วคราวสำหรับการอัปโหลดและดาวน์โหลดไฟล์อย่างปลอดภัย
-- **CORS Protection:** กำหนด Policy บน S3 ให้รองรับคำขอเฉพาะจากโดเมน Web Application เท่านั้น
+```
+Draft ──ส่งตรวจ──▶ Pending_Review ──Staff/Admin──▶ Approved
+  ▲                      │
+  └──── Rejected ◀───────┘   (ต้องระบุเหตุผล review_comment)
+```
 
-### 5. Dynamic Role-based Frontend (Issue #5)
-- **AWS Amplify Hosting:** Deploy Frontend บน AWS Amplify เพื่อรองรับ HTTPS สำหรับการทำงานร่วมกับ Cognito Redirects
-- **Secure Token Management:** บริหารจัดการ Login Session และ Token ฝั่ง Client อย่างปลอดภัย
-- **Dynamic UI Controls:** แสดงผลเมนู ปุ่มกด (เช่น ปุ่ม *"ส่งตรวจสอบ"*, *"รับรองผลงาน"*) และฟอร์มตามสิทธิ์ผู้ใช้งาน
-- **Executive Dashboard:** หน้าสรุปข้อมูลภาระงานภาพรวมระดับสาขาวิชา สามารถกรองตามปีการศึกษาและภาคการศึกษาได้
+- อาจารย์แก้ไขได้เฉพาะสถานะ `Draft` หรือ `Rejected` และลบได้เฉพาะ `Draft`
+- ส่งตรวจได้เฉพาะจาก `Draft` / `Rejected` และ Approve/Reject ได้เฉพาะจาก `Pending_Review` หากผิดลำดับระบบตอบ **HTTP 409**
+- Reject ต้องมีเหตุผล ระบบบันทึก `reviewed_by`, `reviewed_at`, `review_comment`
+- อาจารย์เห็นภาระงานของตนเองทุกสถานะ ส่วนของผู้อื่นเห็นเฉพาะ `Approved`
 
-### 6. Logging, Audit Trail & Rate Limiting (Security Issue 5)
+หมวดภาระงานแต่ละเทอมมี 4 หมวด: `teaching`, `academic_outputs`, `services_and_admin`, `student_advising`
 
-**5.1 Audit Logs → Amazon CloudWatch** (`audit_logger.py`)
-- Lambda เขียน Audit Log เป็น JSON บรรทัดเดียวต่อเหตุการณ์ (`"log_type": "AUDIT"`) ทุกครั้งที่มี Submit / Approve / Reject, สร้าง / แก้ไข / ลบภาระงาน และแก้ไขโปรไฟล์
-- แต่ละ record เก็บ `timestamp` (UTC), `event_type`, `outcome` (`SUCCESS` / `DENIED` / `CONFLICT` / `ERROR`), ผู้กระทำ (`actor.username`, `actor.faculty_id`, `actor.groups`), เป้าหมาย (`target.faculty_id`, `target.term_id`), `status_from` → `status_to`, `source_ip` และ request id
-- บันทึกทั้งการกระทำที่สำเร็จและที่ถูกปฏิเสธ (BOLA/BFLA) เพื่อตรวจย้อนกลับการพยายามเข้าถึงผิดสิทธิ์
-- ไม่บันทึก Token, Request body หรือเนื้อหา comment และการเขียน log จะไม่ทำให้ request ล้ม
-- Error ฝั่ง Server (`"log_type": "ERROR"`) ถูกบันทึกใน CloudWatch ส่วน Client เห็นเพียงข้อความทั่วไป
+### 4. Secure Serverless Backend APIs
+- **REST API (API Gateway) + Lambda (Python 3.12)** กำหนดทั้งหมดใน `template.yaml` (AWS SAM)
+- **Cognito Authorizer** ตรวจ JWT ที่ API Gateway (เฉพาะ `GET /profiles*` และ `GET /settings/deadline` เปิดสาธารณะ)
+- **BFLA Protection** (`verify_bfla`): ตรวจกลุ่มผู้ใช้ใน Lambda เช่น การตั้ง Deadline เฉพาะ Staff/Admin
+- **BOLA Protection** (`verify_bola`): อาจารย์เข้าถึงได้เฉพาะข้อมูลของตนเอง Staff/Admin ข้ามการตรวจได้
+
+| Lambda | ไฟล์ | Endpoint |
+|---|---|---|
+| Workloads | `workloads_handler.py` | `GET /workloads`, `GET/PUT/DELETE /workloads/{faculty_id}/{term_id}`, `POST /workloads/{faculty_id}/{term_id}/status` |
+| Profiles | `profiles_handler.py` | `GET /profiles`, `GET /profiles/{faculty_id}` (สาธารณะ), `PUT /profiles/{faculty_id}` (เจ้าของหรือ Staff/Admin) |
+| Settings | `settings_handler.py` | `GET /settings/deadline` (สาธารณะ), `PUT /settings/deadline` (Staff/Admin) |
+| Evidence | `evidence_handler.py` | `POST /evidence/upload-url`, `GET /evidence/download-url` |
+
+### 5. Private Evidence Storage
+- **Private S3 Bucket:** บล็อก Public Access 100%, เข้ารหัส SSE (AES256), เปิด Versioning และกำหนด CORS (`infra/evidence-bucket.yaml`)
+- **Pre-signed URLs:** Lambda ออก URL ชั่วคราว อัปโหลด (PUT) อายุ 15 นาที / ดาวน์โหลด (GET) อายุ 5 นาที ไฟล์ไม่ผ่าน Lambda
+- **ข้อจำกัดไฟล์:** PDF / PNG / JPG ขนาดไม่เกิน 10 MB
+- **Key รูปแบบ:** `evidence/<faculty_id>/<term>/<uuid>-<ชื่อไฟล์>.<นามสกุล>` (ตัดอักขระอันตรายและ `../`)
+- **สิทธิ์ดาวน์โหลด:** อาจารย์ดูได้เฉพาะไฟล์ใต้ `evidence/<faculty_id ตนเอง>/` ส่วน Staff/Admin ดูได้ทุกไฟล์
+- ภาระงานแต่ละรายการเก็บ `evidence_key` และ `evidence_name`
+
+### 6. Deadline Management
+- กำหนดส่งเก็บในตาราง `SystemSettings` Staff/Admin ตั้งได้จากหน้า Dashboard โดยไม่ต้อง deploy ใหม่ (ปุ่ม "ขยายเวลาถึงวันศุกร์นี้" หรือกำหนดวันเวลาเอง ล่วงหน้าได้ไม่เกิน 366 วัน)
+- หลังเลยกำหนด อาจารย์ส่ง/แก้ไข/ลบภาระงานไม่ได้ (HTTP 403 `DeadlinePassed`) Staff/Admin ได้รับยกเว้น
+- ถ้ายังไม่มีค่าในตาราง จะใช้ค่า Environment `SUBMISSION_DEADLINE` (เว้นว่าง = ไม่จำกัดเวลา) เวลาอ้างอิงเขตเวลาไทย (UTC+7)
+- หน้า `workload.html` แสดงแถบนับเวลาและล็อกฟอร์มเมื่อหมดเขต
+
+### 7. Dynamic Role-based Frontend
+- **AWS Amplify Hosting** (build จาก branch `main`) รองรับ HTTPS สำหรับ Cognito Redirects
+- **หน้าเว็บ:** `index.html` (รายชื่อ + ค้นหา), `profile.html` (ประวัติ/ผลงาน/แก้ไขโปรไฟล์), `workload.html` (จัดการภาระงานของอาจารย์), `dashboard.html` (Staff/Admin)
+- **Executive Dashboard:** สรุปจำนวนตามสถานะและหมวด, กราฟสัดส่วน, ตัวกรองปี/ภาคเรียน/สถานะ/ชื่อ, ดูรายละเอียดและ Approve/Reject ในหน้าต่าง Modal, **Export CSV**, และตั้งกำหนดส่ง
+- **Dynamic UI Controls:** เมนูและปุ่มแสดงตามสิทธิ์ผู้ใช้
+- **Mock Mode:** ตั้ง `useMock: true` ใน `config.js` เพื่อรันหน้าเว็บโดยไม่ต่อ AWS
+
+### 8. Logging, Audit Trail & Rate Limiting
+
+**8.1 Audit Logs → Amazon CloudWatch** (`audit_logger.py`)
+- เขียน JSON บรรทัดเดียวต่อเหตุการณ์ (`"log_type": "AUDIT"`) เหตุการณ์ที่บันทึก: `WORKLOAD_SUBMITTED`, `WORKLOAD_APPROVED`, `WORKLOAD_REJECTED`, `WORKLOAD_CREATED`, `WORKLOAD_UPDATED`, `WORKLOAD_DELETED`, `PROFILE_UPDATED`, `DEADLINE_UPDATED`
+- แต่ละ record มี `timestamp` (UTC), `event_type`, `outcome` (`SUCCESS` / `DENIED` / `CONFLICT` / `LOCKED` / `ERROR`), ผู้กระทำ (`actor`), เป้าหมาย (`target.faculty_id`, `target.term_id`), `status_from` → `status_to`, `source_ip` และ request id
+- บันทึกทั้งที่สำเร็จและถูกปฏิเสธ (BOLA/BFLA, ผิดลำดับ, หมดเขต)
+- ไม่บันทึก Token, Request body หรือเนื้อหา comment และการเขียน log ไม่ทำให้ request ล้ม
+- Error ฝั่ง Server (`"log_type": "ERROR"`) อยู่ใน CloudWatch ส่วน Client เห็นเพียงข้อความทั่วไป
 
 ตัวอย่าง Query ใน CloudWatch Logs Insights:
 ```
@@ -68,80 +106,135 @@ fields timestamp, event_type, outcome, actor.username, target.faculty_id, target
 | sort timestamp desc
 ```
 
-**5.2 Rate Limiting บน API Gateway**
+**8.2 Rate Limiting**
+
 | ชั้น | ไฟล์ | การตั้งค่า (default) |
 |---|---|---|
-| Main API (REST, SAM) — Stage throttling | `template.yaml` (`MethodSettings`) | 20 rps / burst 40, `POST .../status` 5 rps / burst 10 — มีผลอัตโนมัติทุกครั้งที่ CI/CD deploy |
-| Main API — Usage Plan + API key (ทางเลือก) | `infra/apply-rate-limiting.sh` | Usage Plan 10 rps / burst 20 / 10,000 req ต่อวันต่อ API key (อ่าน API ID จาก stack ให้เอง) |
-| Evidence API (HTTP API, SAM) | `infra/evidence-api.yaml` | Default route 20 rps / burst 40, `POST /evidence/upload-url` 5 rps / burst 10 |
+| Main API — Stage throttling | `template.yaml` (`MethodSettings`) | 20 rps / burst 40, `POST .../status` 5 rps / burst 10 (มีผลทุกครั้งที่ deploy) |
+| Main API — Usage Plan + API key (ทางเลือก) | `infra/apply-rate-limiting.sh` | 10 rps / burst 20 / 10,000 req ต่อวันต่อ API key |
+| Evidence API แบบแยก (HTTP API, ทางเลือก) | `infra/evidence-api.yaml` | 20 rps / burst 40, `POST /evidence/upload-url` 5 rps / burst 10 |
 | Per-IP (ทางเลือก, มีค่าใช้จ่าย) | `infra/api-waf.yaml` | AWS WAF rate-based rule บล็อก IP ที่เกิน 500 req / 5 นาที |
-| Monitoring | `infra/api-monitoring.yaml` | Metric filter จาก Audit Log + Alarm เมื่อ DENIED ≥ 10 หรือ 4XX (รวม 429) ≥ 200 ใน 5 นาที |
 
-```bash
-# API ID / URL อ่านจาก stack ที่ CI/CD deploy (cs361-faculty-workload) — ไม่ต้องแก้ไฟล์เมื่อ API ถูกสร้างใหม่
-API_URL=$(aws cloudformation describe-stacks --stack-name cs361-faculty-workload \
-  --query "Stacks[0].Outputs[?OutputKey=='ApiGatewayInvokeURL'].OutputValue" --output text)
-./infra/apply-rate-limiting.sh                 # สร้าง usage plan (stage throttling อยู่ใน template แล้ว)
-REQUIRE_API_KEY=true ./infra/apply-rate-limiting.sh   # บังคับ x-api-key แล้วใส่ค่าใน config.js
-API_URL=$API_URL node infra/load-test.mjs      # ทดสอบว่าได้ HTTP 429 เมื่อเกิน limit
-python -m pytest tests/ -q                     # unit test ของ Audit Logging
-```
+> Stage throttling เป็น token bucket ที่ทุก client ใช้ร่วมกัน ผู้โจมตีรายเดียวอาจทำให้ผู้ใช้อื่นโดน 429 ไปด้วย หากต้องการจำกัดรายบุคคลจริงให้ deploy `infra/api-waf.yaml`
 
-> Stage throttling เป็น token bucket ที่ทุก client ใช้ร่วมกัน ผู้โจมตีรายเดียวอาจทำให้ผู้ใช้อื่นโดน 429 ไปด้วย ถ้าต้องการจำกัดราย IP จริง ให้ deploy `infra/api-waf.yaml`
+### 9. Monitoring & Alerts (`infra/api-monitoring.yaml`)
+- **Metric Filter 3 ตัว** จาก Audit/Error Log: `AuditDenied`, `WorkflowTransitions`, `LambdaHandledErrors` (namespace `CS361/FacultyWorkspace`)
+- **Alarm** เมื่อ DENIED ≥ 10 หรือ API Gateway 4XX (รวม 429) ≥ 200 ภายใน 5 นาที ส่งแจ้งเตือนผ่าน **SNS topic** (ใส่อีเมลผ่านพารามิเตอร์ `AlarmEmail`)
+- มี CloudWatch Logs Insights Query สำเร็จรูปสำหรับตรวจสอบ
+
+### 10. CI/CD & Operations
+- **GitHub Actions** (`.github/workflows/deploy.yml`)
+  - ทุก push/PR: `pytest`, Node test, `cfn-lint template.yaml`, ตรวจ syntax JS
+  - push เข้า `main`: `sam build` → `sam deploy` → รอ API Gateway → **Smoke test** (`scripts/smoke-test.sh`) โดย deploy จะทำงานเมื่อตั้ง Variable `DEPLOY_ENABLED=true`
+  - Secrets ที่ต้องตั้ง: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (Learner Lab หมดอายุทุก session)
+- **Frontend:** AWS Amplify build จาก branch `main` เอง
+- **`scripts/teardown.sh`:** สำรองค่า Deadline แล้วลบ stack (ไม่แตะตาราง Workloads/Profiles, Evidence bucket และ Cognito)
+- **`scripts/restore.sh`:** นำค่าที่สำรองไว้กลับเข้า stack ที่สร้างใหม่
 
 ---
 
 ## Data Structure
 
-### DynamoDB Schema (`FacultyWorkloads` Table)
+### DynamoDB Schema (`FacultyWorkloads`)
 
 ```json
 {
   "faculty_id": "FAC001",
-  "academic_year#semester": "2025#1",
+  "term_id": "2568#1",
+  "academic_year": 2568,
+  "semester": 1,
+  "evaluation_period": "",
   "workflow_status": "Pending_Review",
   "workloads": {
     "teaching": [
       {
         "course": "CS361",
         "hours": 3,
-        "evidence_s3_key": "evidence/FAC001/2025_1_cs361.pdf"
+        "evidence_key": "evidence/FAC001/2568-1/<uuid>-cs361.pdf",
+        "evidence_name": "cs361.pdf"
       }
     ],
-    "research": [],
-    "academic_service": [],
-    "professional_development": []
+    "academic_outputs": [],
+    "services_and_admin": [],
+    "student_advising": []
   },
-  "audit_trail": [
-    {
-      "action": "SUBMITTED",
-      "by": "FAC001",
-      "timestamp": "2026-10-19T10:00:00Z"
-    }
-  ]
+  "reviewed_by": "staff01",
+  "reviewed_at": "2026-10-19T10:00:00Z",
+  "review_comment": "",
+  "created_at": "2026-10-01T09:00:00Z",
+  "updated_at": "2026-10-19T10:00:00Z"
 }
+```
+
+> ฟิลด์ในแต่ละรายการภาระงานขึ้นกับหมวด (เช่น `academic_outputs` มี `title`) ส่วนประวัติการกระทำ (ใคร ทำอะไร เมื่อไร) เก็บเป็น Audit Log ใน CloudWatch ไม่ได้เก็บใน item
+
+---
+
+## Project Structure
+
+```
+├── index.html / index.js          # รายชื่ออาจารย์ + ค้นหา
+├── profile.html / profile.js      # โปรไฟล์และผลงาน
+├── workload.html / workload.js    # ภาระงานของอาจารย์
+├── dashboard.html / dashboard.js  # Dashboard Staff/Admin
+├── auth.js / api.js / common.js / config.js / style.css
+├── workload-repository.js         # Repository ฝั่ง Client (+ test .mjs)
+├── template.yaml                  # AWS SAM: API Gateway, Lambda, SystemSettings
+├── workloads_handler.py  profiles_handler.py
+├── settings_handler.py   evidence_handler.py
+├── auth_utils.py  audit_logger.py  deadline_config.py
+├── infra/                         # WAF, Monitoring, Rate limiting, Evidence bucket/API, Load test
+├── scripts/                       # smoke-test, teardown, restore
+├── tests/                         # pytest: audit, deadline, evidence, routing, decode
+├── migrate_*_to_dynamo.py  ingest_scholars.py
+└── faculties.json / *.schema.json / profile_image/
 ```
 
 ---
 
-## System Architecture Diagram (V3)
+## Getting Started
 
-- **AWS Architecture Diagram:** [Click Here](https://canva.link/lm69eondtsl6a2e)
+```bash
+# ทดสอบ
+python -m pytest tests/ -q
+npm run test:repository
+
+# ดึง API URL จาก stack ที่ CI/CD deploy (cs361-faculty-workload)
+API_URL=$(aws cloudformation describe-stacks --stack-name cs361-faculty-workload \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiGatewayInvokeURL'].OutputValue" --output text)
+
+./infra/apply-rate-limiting.sh                        # สร้าง usage plan (ทางเลือก)
+REQUIRE_API_KEY=true ./infra/apply-rate-limiting.sh   # บังคับ x-api-key แล้วใส่ใน config.js
+API_URL=$API_URL node infra/load-test.mjs             # ทดสอบว่าได้ HTTP 429 เมื่อเกิน limit
+```
+
+หลัง deploy ครั้งแรก ให้ตั้ง `api.baseUrl`, `auth.cognitoDomain`, `auth.clientId` ใน `config.js` แล้ว push เพื่อให้ Amplify build หน้าเว็บใหม่
 
 ---
 
-## V1 / V2 / V3 Comparison
+## System Architecture
 
-| คุณสมบัติ (Feature) | V1 | V2 | V3 (Current Version) |
-|---|---|---|---|
-| **Hosting Environment** | S3 Direct Static | S3 Direct Static | **AWS Amplify (Automated HTTPS)** |
-| **Authentication** | ไม่มี (Public) | ไม่มี (Public) | **Amazon Cognito (OAuth 2.0 + PKCE)** |
-| **User Authorization** | N/A | N/A | **RBAC (`Faculty`, `Staff`, `Admin`)** |
-| **Data Storage** | `faculties.json` | Mock Workload JSON | **Amazon DynamoDB (PK/SK + GSI)** |
-| **Backend Architecture** | Client-side only | Client-side Repository | **Serverless (API Gateway + AWS Lambda)** |
-| **API Security** | N/A | N/A | **Cognito Authorizer + BFLA & BOLA Protection** |
-| **Evidence Storage** | N/A | N/A | **Private S3 Bucket + Pre-signed URLs** |
-| **Workflow Management** | N/A | N/A | **`Draft` ➔ `Pending_Review` ➔ `Approved` / `Rejected`** |
+- **AWS Architecture Diagram:** [Click Here](https://drive.google.com/file/d/14H_JWYEHfC-0LmuU8U5sjZdak9ze-6un/view)
+
+สรุป: Browser โหลดเว็บจาก Amplify และล็อกอินผ่าน Cognito → เรียก API Gateway ด้วย JWT (มี Throttling และ WAF ทางเลือก) → Lambda 4 ตัว (workloads, profiles, settings, evidence) → DynamoDB 3 ตาราง และ S3 (หลักฐานแบบ private ผ่าน Pre-signed URL, รูปโปรไฟล์แบบ public read) → Audit Log ไป CloudWatch → Alarm แจ้งเตือนผ่าน SNS ส่วนโค้ดเข้าระบบผ่าน GitHub Actions → CloudFormation (SAM)
+
+---
+
+## Version Comparison
+
+| คุณสมบัติ (Feature) | V1 | V2 | V3 | V7 (Current) |
+|---|---|---|---|---|
+| **Hosting** | S3 Static | S3 Static | AWS Amplify | **AWS Amplify + CI/CD (GitHub Actions)** |
+| **Authentication** | ไม่มี | ไม่มี | Cognito (OAuth 2.0 + PKCE) | **Cognito (OAuth 2.0 + PKCE)** |
+| **Authorization** | N/A | N/A | RBAC + BFLA/BOLA | **RBAC + BFLA/BOLA** |
+| **Data Storage** | `faculties.json` | Mock JSON | DynamoDB | **DynamoDB (Workloads, Profiles, SystemSettings)** |
+| **Backend** | Client-side | Client-side Repository | API Gateway + Lambda | **API Gateway + Lambda ผ่าน AWS SAM** |
+| **Evidence Storage** | N/A | N/A | Private S3 + Pre-signed URL | **Private S3 (SSE, Versioning) + Pre-signed URL** |
+| **Workflow** | N/A | N/A | Draft → Pending → Approved/Rejected | **เหมือน V3 + ตรวจลำดับสถานะ (409) + Deadline** |
+| **Audit Log** | N/A | N/A | N/A | **CloudWatch Audit Log (JSON)** |
+| **Rate Limiting** | N/A | N/A | N/A | **Stage throttling, Usage Plan, WAF (ทางเลือก)** |
+| **Monitoring** | N/A | N/A | N/A | **Metric Filters + Alarms + SNS** |
+| **Dashboard** | N/A | N/A | Executive Dashboard | **Dashboard + Approve/Reject + Export CSV + ตั้ง Deadline** |
 
 ---
 
